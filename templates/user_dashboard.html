@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    {% load static %}
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SuperMart | User Dashboard</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        :root {
+            --primary-blue: #007bff;
+            --light-blue: #e3f2fd;
+            --white: #ffffff;
+            --shadow: 0 8px 32px rgba(0,123,255,0.2);
+            --success: #28a745;
+        }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: var(--light-blue); }
+        .navbar {
+            background: linear-gradient(135deg, var(--primary-blue), #0056b3);
+            box-shadow: var(--shadow);
+        }
+        .navbar-nav { margin: 0 auto; gap: 30px; font-weight: bold; }
+
+        .product-card {
+            transition: transform 0.3s, box-shadow 0.3s;
+            border: none;
+            background: white;
+            border-radius: 20px;
+        }
+        .product-card:hover { transform: translateY(-10px); box-shadow: var(--shadow); }
+
+        .btn-primary {
+            background: linear-gradient(45deg, var(--primary-blue), #0056b3);
+            border: none;
+            border-radius: 25px;
+            padding: 12px 30px;
+            font-weight: 600;
+        }
+        .filter-btn { transition: all 0.3s ease; border-radius: 25px; }
+        .filter-btn.active {
+            background: var(--primary-blue) !important;
+            color: white !important;
+            transform: translateY(-2px);
+        }
+        .loading-spinner {
+            min-height: 400px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .modal-content { border-radius: 25px; box-shadow: var(--shadow); }
+        .modal-header {
+            background: linear-gradient(135deg, var(--primary-blue), #0056b3);
+            color: white;
+            border: none;
+        }
+        .filter-container {
+            white-space: nowrap;
+            scrollbar-width: thin;
+        }
+        .filter-container::-webkit-scrollbar { height: 6px; }
+        .filter-container::-webkit-scrollbar-thumb {
+            background: #ccc;
+            border-radius: 10px;
+        }
+        .filter-btn {
+            flex: 0 0 auto;
+            min-width: 100px;
+        }
+    </style>
+</head>
+<body>
+    <!-- Navigation -->
+    <nav class="navbar navbar-expand-lg navbar-dark fixed-top">
+        <div class="container d-flex justify-content-between">
+            <a class="navbar-brand fw-bold fs-3" href="#">
+                <i class="fas fa-shopping-cart me-2"></i>SuperMart
+            </a>
+
+            <ul class="navbar-nav align-items-center">
+
+                <li class="nav-item position-relative">
+                    <a class="nav-link d-flex align-items-center" href="#" onclick="toggleCart(event)">
+                        <i class="fas fa-shopping-bag fs-5 me-1"></i>
+                        <span class="badge bg-danger position-absolute top-0 start-100 translate-middle" id="cartBadge">0</span>
+                    </a>
+                </li>
+
+                <li class="nav-item">
+                    <a class="nav-link d-flex align-items-center" href="#" onclick="showProfile()">
+                        <i class="fas fa-user-circle fs-5 me-1"></i>
+                        Profile
+                    </a>
+                </li>
+
+            </ul>
+        </div>
+    </nav>
+
+    <!-- Filter + Products -->
+    <section class="py-5" style="margin-top: 80px;">
+        <div class="filter-container d-flex justify-content-center overflow-auto pb-2 mb-4">
+            <button class="btn btn-outline-primary filter-btn active me-2" data-category="all">All</button>
+            <button class="btn btn-outline-success filter-btn me-2" data-category="fruits">Fruits</button>
+            <button class="btn btn-outline-info filter-btn me-2" data-category="vegetables">Vegetables</button>
+            <button class="btn btn-outline-warning filter-btn me-2" data-category="dairy">Dairy</button>
+            <button class="btn btn-outline-danger filter-btn me-2" data-category="meats">Meats</button>
+            <button class="btn btn-outline-secondary filter-btn me-2" data-category="drinks">Drinks</button>
+            <button class="btn btn-outline-dark filter-btn me-2" data-category="sweets">Sweets</button>
+        </div>
+        <div class="row" id="productGrid">
+            <!-- Products load here -->
+        </div>
+    </section>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+let allProducts = [];
+let token = localStorage.getItem('token');
+let cartCount = 0;
+
+document.addEventListener('DOMContentLoaded', () => {
+    checkAuth();
+    loadProducts();
+    setupEventListeners();
+});
+
+function setupEventListeners() {
+    document.querySelectorAll('.filter-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            const category = btn.dataset.category;
+            filterProducts(category);
+        });
+    });
+}
+
+async function loadProducts() {
+    showLoading();
+    try {
+        const res = await fetch('/api/public-products/');
+        const products = await res.json();
+        allProducts = products;
+        displayProducts(products, 'all');
+    } catch (error) {
+        console.error('Load products failed:', error);
+        displayStaticProducts();
+    }
+}
+
+function displayProducts(products, category) {
+    const grid = document.getElementById('productGrid');
+    grid.innerHTML = '';
+
+    const list = category === 'all' ? products : products.filter(p => p.category === category);
+    (list.length ? list : products).slice(0, 16).forEach(p => {
+        const col = document.createElement('div');
+        col.className = 'col-lg-3 col-md-6 col-sm-6 mb-4';
+        col.innerHTML = `
+            <div class="card product-card h-100 shadow-sm" style="border-radius:20px;">
+                <img src="/static/${p.image}" class="card-img-top"
+                     style="height:180px;object-fit:contain;"
+                     onerror="this.src='/static/product/placeholder.jpg'">
+                <div class="card-body d-flex flex-column p-3">
+                    <h6 class="fw-bold mb-2">${p.name}</h6>
+                    <div class="text-success fw-bold fs-5 mb-3">₱${p.price}</div>
+                    <div class="d-flex justify-content-center align-items-center gap-1 mb-3">
+                        <button class="btn btn-outline-secondary btn-sm" onclick="changeQty(this,-1)">
+                            <i class="fas fa-minus"></i>
+                        </button>
+                        <input type="number" class="form-control text-center qty-input" value="1"
+                               min="1" max="99" style="width:50px;">
+                        <button class="btn btn-outline-secondary btn-sm" onclick="changeQty(this,1)">
+                            <i class="fas fa-plus"></i>
+                        </button>
+                    </div>
+                    <button class="btn btn-primary w-100 fw-bold py-2 mt-auto"
+                            onclick="addToCart(${p.id},this)">
+                        <i class="fas fa-cart-plus me-1"></i>Add to Cart
+                    </button>
+                </div>
+            </div>
+        `;
+        grid.appendChild(col);
+    });
+}
+
+function filterProducts(category) {
+    if (category === 'all') {
+        displayProducts(allProducts, 'all');
+    } else {
+        const filtered = allProducts.filter(p => p.category === category);
+        displayProducts(filtered.length ? filtered : allProducts, category);
+    }
+}
+
+function showLoading() {
+    document.getElementById('productGrid').innerHTML = `
+        <div class="col-12 loading-spinner">
+            <i class="fas fa-spinner fa-spin fa-3x text-primary"></i>
+            <p class="mt-3 text-muted">Loading fresh Cebu products...</p>
+        </div>
+    `;
+}
+
+function displayStaticProducts() {
+    const products = [
+        {id:1,n:'Apple',p:20.00,img:'products/fruits/apple.jfif',c:'fruits'},
+        {id:2,n:'Pineapple',p:100.00,img:'products/fruits/pine.jfif',c:'fruits'},
+        {id:3,n:'Avocado',p:150.00,img:'products/fruits/avo.jfif',c:'fruits'},
+        {id:4,n:'Mango',p:150.00,img:'products/fruits/mango.jfif',c:'fruits'},
+        {id:5,n:'Banana',p:100.00,img:'products/fruits/banana.jfif',c:'fruits'},
+        {id:6,n:'Oranges',p:120.00,img:'products/fruits/oranges.jfif',c:'fruits'},
+        {id:7,n:'Strawberry',p:200.00,img:'products/fruits/straw.jfif',c:'fruits'},
+        {id:8,n:'Watermelon',p:80.00,img:'products/fruits/watermelon.jfif',c:'fruits'},
+        {id:9,n:'Fresh Milk',p:180.00,img:'products/dairy/milk.jfif',c:'dairy'},
+        {id:10,n:'Eggs',p:200.00,img:'products/dairy/eggs.jfif',c:'dairy'},
+        {id:11,n:'Breast',p:200.00,img:'products/meats/brest.jfif',c:'meats'},
+        {id:12,n:'Beef',p:300.00,img:'products/meats/beef.jfif',c:'meats'},
+        {id:13,n:'Bacon',p:290.00,img:'products/meats/bacon.jfif',c:'meats'},
+        {id:14,n:'Chicken',p:200.00,img:'products/meats/Chicken.jfif',c:'meats'},
+        {id:15,n:'Sausage',p:300.00,img:'products/meats/sausage.jfif',c:'meats'},
+        {id:16,n:'Steak',p:500.00,img:'products/meats/steak.jfif',c:'meats'},
+        {id:17,n:'Wagyu Beef',p:400.00,img:'products/meats/wagyu.jfif',c:'meats'},
+        {id:18,n:'Wings Chicken',p:250.00,img:'products/meats/wings.jfif',c:'meats'},
+        {id:19,n:'Bell Pepper',p:90.00,img:'products/vegetables/bell.jpg',c:'vegetables'},
+        {id:20,n:'Broccoli',p:100.00,img:'products/vegetables/brocoli.jfif',c:'vegetables'},
+        {id:21,n:'Cabbage',p:100.00,img:'products/vegetables/cab.jfif',c:'vegetables'},
+        {id:22,n:'Corn',p:120.00,img:'products/vegetables/corn.jfif',c:'vegetables'},
+        {id:23,n:'Cucumber',p:90.00,img:'products/vegetables/cucumber.jfif',c:'vegetables'},
+        {id:24,n:'Carrots',p:90.00,img:'products/vegetables/carrots.jfif',c:'vegetables'},
+        {id:25,n:'Lettuce',p:90.00,img:'products/vegetables/lettuce.jfif',c:'vegetables'},
+        {id:26,n:'Mix Vegetables',p:120.00,img:'products/vegetables/mix.jfif',c:'vegetables'},
+        {id:27,n:'Potato',p:90.00,img:'products/vegetables/potato.jfif',c:'vegetables'},
+        {id:28,n:'Coca Cola',p:400.00,img:'products/drinks/coke.jfif',c:'drinks'},
+        {id:29,n:'Fanta',p:350.00,img:'products/drinks/fanta.jfif',c:'drinks'},
+        {id:30,n:'Juice Apple',p:300.00,img:'products/drinks/juice apple.jfif',c:'drinks'},
+        {id:31,n:'Pepsi',p:30.00,img:'products/drinks/pepsi.jpg',c:'drinks'},
+        {id:32,n:'Gatorade',p:20.00,img:'products/drinks/gatorade.jpg',c:'drinks'},
+        {id:33,n:'Sprite',p:30.00,img:'products/drinks/sprite.jfif',c:'drinks'},
+        {id:34,n:'Mountain Dew',p:20.00,img:'products/drinks/mountain.jpg',c:'drinks'},
+        {id:35,n:'Milkis',p:20.00,img:'products/drinks/milkis.jpg',c:'drinks'},
+        {id:36,n:'Mogo',p:35.00,img:'products/drinks/mogo.png',c:'drinks'},
+        {id:37,n:'Cadbury Chocolate',p:120.00,img:'products/sweets/cad.jpg',c:'sweets'},
+        {id:38,n:'Hersheys',p:80.00,img:'products/sweets/her.jpg',c:'sweets'},
+        {id:39,n:'Kinder Joy',p:100.00,img:'products/sweets/kinder.jpg',c:'sweets'},
+        {id:40,n:'M & M',p:80.00,img:'products/sweets/m.jpg',c:'sweets'},
+        {id:41,n:'Nutella',p:320.00,img:'products/sweets/nutella.jfif',c:'sweets'},
+        {id:42,n:'Oreo',p:30.00,img:'products/sweets/oreo.jpg',c:'sweets'},
+        {id:43,n:'Skittles',p:20.00,img:'products/sweets/skittles.jpg',c:'sweets'},
+        {id:44,n:'Snickers',p:30.00,img:'products/sweets/snickers.jpg',c:'sweets'},
+        {id:45,n:'Garlic',p:80.00,img:'products/vegetables/garlic.jpg',c:'vegetables'},
+        {id:46,n:'Onion',p:90.00,img:'products/vegetables/onion.jpg',c:'vegetables'},
+        {id:47,n:'Butter',p:100.00,img:'products/dairy/butter.jpg',c:'dairy'},
+        {id:48,n:'Mozarella Cheese',p:190.00,img:'products/dairy/cheese.jpg',c:'dairy'},
+        {id:49,n:'Cream Cheese',p:220.00,img:'products/dairy/cream.jpg',c:'dairy'},
+        {id:50,n:'Whipping Cream',p:300.00,img:'products/dairy/whipping.jpg',c:'dairy'},
+        {id:51,n:'Greek Yogurt',p:60.00,img:'products/dairy/yogurt.jpg',c:'dairy'},
+    ];
+    allProducts = products.map(p => ({
+        id: p.id,
+        name: p.n,
+        price: p.p,
+        image: p.img,
+        category: p.c
+    }));
+    displayProducts(allProducts, 'all');
+}
+
+// --- Add to Cart ---
+async function addToCart(productId, btn) {
+    if (!token) {
+        alert('Please log in first.');
+        return;
+    }
+
+    const qtyInput = btn.parentElement.querySelector('.qty-input');
+    const qty = parseInt(qtyInput.value) || 1;
+
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Adding...';
+
+    try {
+        const res = await fetch('/api/add-to-cart/', {
+            method: 'POST',
+            headers: {
+                'Authorization': `Token ${token}`,
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({ product_id: productId, quantity: qty })
+        });
+
+        const result = await res.json();
+
+        if (res.ok) {
+            cartCount = result.cart_count;
+            updateCartBadge();
+            btn.innerHTML = '<i class="fas fa-check text-success"></i> Added!';
+            setTimeout(() => {
+                btn.innerHTML = '<i class="fas fa-cart-plus"></i> Add to Cart';
+                btn.disabled = false;
+            }, 1500);
+        } else {
+            alert(result.error || 'Add to cart failed.');
+            btn.disabled = false;
+            btn.innerHTML = '<i class="fas fa-cart-plus"></i> Add to Cart';
+        }
+    } catch (err) {
+        console.error('Add to cart error:', err);
+        alert('Add to cart failed.');
+        btn.disabled = false;
+        btn.innerHTML = '<i class="fas fa-cart-plus"></i> Add to Cart';
+    }
+}
+
+function changeQty(btn, change) {
+    const input = btn.parentElement.querySelector('.qty-input');
+    let qty = parseInt(input.value) || 1;
+    qty = Math.max(1, Math.min(99, qty + change));
+    input.value = qty;
+}
+
+function checkAuth() {
+    token = localStorage.getItem('token');
+    updateCartBadge();
+}
+
+function updateCartBadge() {
+    const badge = document.getElementById('cartBadge');
+    if (!badge) return;
+    badge.textContent = cartCount;
+    badge.style.display = cartCount > 0 ? 'block' : 'none';
+}
+
+function toggleCart(e) {
+    e.preventDefault();
+    if (!token) {
+        alert('Please log in first to view cart.');
+        return;
+    }
+    alert('🛒 Cart modal coming soon! Items: ' + cartCount);
+}
+
+function showProfile() {
+    if (!token) {
+        alert('Please log in first.');
+        return;
+    }
+    alert('👤 Profile page coming soon!');
+}
+
+</script>
+</body>
+</html>
